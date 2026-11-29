@@ -5,6 +5,22 @@ const clearBtn = document.getElementById("clearBtn");
 
 let history = [];
 
+// --- Who is using this browser? Each person gets their own separate chat. ---
+function getUserName() {
+  let name = localStorage.getItem("ai_user_name");
+  while (!name) {
+    name = prompt("Ποιος είσαι; (π.χ. Πάνος, Μαρία) — έτσι ο καθένας έχει δικό του chat");
+    if (name) {
+      name = name.trim();
+      localStorage.setItem("ai_user_name", name);
+    }
+  }
+  return name;
+}
+
+const userName = getUserName();
+document.getElementById("whoami").textContent = userName;
+
 function addMessage(role, text) {
   const div = document.createElement("div");
   div.className = "msg " + (role === "user" ? "user" : "ai");
@@ -16,7 +32,7 @@ function addMessage(role, text) {
 
 async function loadHistory() {
   try {
-    const res = await fetch("/api/history");
+    const res = await fetch("/api/history?user=" + encodeURIComponent(userName));
     const data = await res.json();
     history = data.messages || [];
     chatEl.innerHTML = "";
@@ -27,8 +43,12 @@ async function loadHistory() {
 }
 
 clearBtn.addEventListener("click", async () => {
-  if (!confirm("Clear all chat history?")) return;
-  await fetch("/api/clear", { method: "POST" });
+  if (!confirm("Clear YOUR chat history? (" + userName + ")")) return;
+  await fetch("/api/clear", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ user: userName })
+  });
   history = [];
   chatEl.innerHTML = "";
 });
@@ -51,7 +71,7 @@ form.addEventListener("submit", async (e) => {
     const res = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages: history, provider: provider })
+      body: JSON.stringify({ messages: history, provider: provider, user: userName })
     });
     const data = await res.json();
 

@@ -9,6 +9,7 @@ def init_db():
     conn.execute("""
         CREATE TABLE IF NOT EXISTS messages (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user TEXT NOT NULL DEFAULT 'default',
             role TEXT NOT NULL,
             content TEXT NOT NULL,
             timestamp TEXT NOT NULL
@@ -18,21 +19,21 @@ def init_db():
     conn.close()
 
 
-def save_message(role, content):
+def save_message(user, role, content):
     conn = sqlite3.connect(DB_PATH)
     conn.execute(
-        "INSERT INTO messages (role, content, timestamp) VALUES (?, ?, ?)",
-        (role, content, datetime.now().isoformat())
+        "INSERT INTO messages (user, role, content, timestamp) VALUES (?, ?, ?, ?)",
+        (user, role, content, datetime.now().isoformat())
     )
     conn.commit()
     conn.close()
 
 
-def get_history(limit=50):
+def get_history(user, limit=50):
     conn = sqlite3.connect(DB_PATH)
     cur = conn.execute(
-        "SELECT role, content FROM messages ORDER BY id DESC LIMIT ?",
-        (limit,)
+        "SELECT role, content FROM messages WHERE user = ? ORDER BY id DESC LIMIT ?",
+        (user, limit)
     )
     rows = cur.fetchall()
     conn.close()
@@ -40,8 +41,8 @@ def get_history(limit=50):
     return [{"role": r, "content": c} for r, c in rows]
 
 
-def clear_history():
+def clear_history(user):
     conn = sqlite3.connect(DB_PATH)
-    conn.execute("DELETE FROM messages")
+    conn.execute("DELETE FROM messages WHERE user = ?", (user,))
     conn.commit()
     conn.close()

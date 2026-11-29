@@ -35,6 +35,12 @@ html, body {
   align-items: center;
 }
 
+.whoami {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
 .topbar-right {
   display: flex;
   align-items: center;

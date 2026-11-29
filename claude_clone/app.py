@@ -1,4 +1,5 @@
-from flask import Flask, request, jsonify, render_template
+from flask import Flask, request, jsonify, render_template, Response
+from functools import wraps
 from groq import Groq
 import google.generativeai as genai
 import requests
@@ -19,7 +20,7 @@ def load_env():
     except FileNotFoundError:
         pass
     # Real environment variables (e.g. set in Render's dashboard) win over the .env file
-    for key in ["GROQ_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY"]:
+    for key in ["GROQ_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY", "APP_PASSWORD"]:
         if os.environ.get(key):
             keys[key] = os.environ[key]
     return keys
@@ -29,6 +30,7 @@ env = load_env()
 GROQ_KEY = env.get("GROQ_API_KEY")
 GEMINI_KEY = env.get("GEMINI_API_KEY")
 OPENROUTER_KEY = env.get("OPENROUTER_API_KEY")
+APP_PASSWORD = env.get("APP_PASSWORD")  # if not set, the app stays open to anyone with the link
 
 groq_client = Groq(api_key=GROQ_KEY) if GROQ_KEY and GROQ_KEY != "YOUR_KEY_HERE" else None
 
@@ -52,35 +54,67 @@ memory.init_db()
 SYSTEM_PROMPT = "You are a helpful, friendly assistant. Reply in the same language the user writes in."
 
 
+# --- Simple shared password protection for the whole app ---
+def check_auth(password):
+    return password == APP_PASSWORD
+
+
+def authenticate():
+    return Response(
+        "Login required.", 401,
+        {"WWW-Authenticate": 'Basic realm="My AI"'}
+    )
+
+
+def requires_auth(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if not APP_PASSWORD:
+            # No password configured (e.g. first run) -> don't lock anyone out
+            return f(*args, **kwargs)
+        auth = request.authorization
+        if not auth or not check_auth(auth.password):
+            return authenticate()
+        return f(*args, **kwargs)
+    return decorated
+
+
 @app.route("/")
+@requires_auth
 def home():
     return render_template("index.html")
 
 
 @app.route("/api/history", methods=["GET"])
+@requires_auth
 def history():
-    return jsonify({"messages": memory.get_history()})
+    user = request.args.get("user", "default")
+    return jsonify({"messages": memory.get_history(user)})
 
 
 @app.route("/api/clear", methods=["POST"])
+@requires_auth
 def clear():
-    memory.clear_history()
+    user = request.get_json().get("user", "default")
+    memory.clear_history(user)
     return jsonify({"ok": True})
 
 
 @app.route("/api/chat", methods=["POST"])
+@requires_auth
 def chat():
     data = request.get_json()
     history_msgs = data.get("messages", [])
     provider = data.get("provider", "groq")
+    user = data.get("user", "default")
 
     user_message = history_msgs[-1]["content"]
-    memory.save_message("user", user_message)
+    memory.save_message(user, "user", user_message)
 
     try:
         if provider == "gemini":
             if gemini_model is None:
-                return jsonify({"error": "No Gemini API key configured. Edit the .env file."}), 400
+                return jsonify({"error": "No Gemini API key configured."}), 400
 
             gemini_history = []
             for m in history_msgs[:-1]:
@@ -93,7 +127,7 @@ def chat():
 
         elif provider == "openrouter":
             if not openrouter_ready:
-                return jsonify({"error": "No OpenRouter API key configured. Edit the .env file."}), 400
+                return jsonify({"error": "No OpenRouter API key configured."}), 400
 
             messages = [{"role": "system", "content": SYSTEM_PROMPT}] + history_msgs
 
@@ -111,7 +145,7 @@ def chat():
 
         else:
             if groq_client is None:
-                return jsonify({"error": "No Groq API key configured. Edit the .env file."}), 400
+                return jsonify({"error": "No Groq API key configured."}), 400
 
             messages = [{"role": "system", "content": SYSTEM_PROMPT}] + history_msgs
 
@@ -121,7 +155,7 @@ def chat():
             )
             reply = response.choices[0].message.content
 
-        memory.save_message("assistant", reply)
+        memory.save_message(user, "assistant", reply)
         return jsonify({"reply": reply})
 
     except Exception as e:
