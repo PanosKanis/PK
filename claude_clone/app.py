@@ -1,0 +1,134 @@
+from flask import Flask, request, jsonify, render_template
+from groq import Groq
+import google.generativeai as genai
+import requests
+import os
+import memory
+
+# --- Load keys: real environment variables first (used on Render),
+# then fall back to a local .env file (used on your own laptop) ---
+def load_env():
+    keys = {}
+    try:
+        with open(".env", "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if "=" in line and not line.startswith("#"):
+                    name, value = line.split("=", 1)
+                    keys[name.strip()] = value.strip()
+    except FileNotFoundError:
+        pass
+    # Real environment variables (e.g. set in Render's dashboard) win over the .env file
+    for key in ["GROQ_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY"]:
+        if os.environ.get(key):
+            keys[key] = os.environ[key]
+    return keys
+
+env = load_env()
+
+GROQ_KEY = env.get("GROQ_API_KEY")
+GEMINI_KEY = env.get("GEMINI_API_KEY")
+OPENROUTER_KEY = env.get("OPENROUTER_API_KEY")
+
+groq_client = Groq(api_key=GROQ_KEY) if GROQ_KEY and GROQ_KEY != "YOUR_KEY_HERE" else None
+
+if GEMINI_KEY and GEMINI_KEY != "YOUR_GEMINI_KEY_HERE":
+    genai.configure(api_key=GEMINI_KEY)
+    gemini_model = genai.GenerativeModel("gemini-2.5-flash")
+else:
+    gemini_model = None
+
+openrouter_ready = bool(OPENROUTER_KEY and OPENROUTER_KEY != "YOUR_OPENROUTER_KEY_HERE")
+
+GROQ_MODEL = "openai/gpt-oss-20b"
+# If this model ever stops working, go to https://openrouter.ai/models,
+# filter by "Free", copy a model's id (ends in ":free") and paste it here.
+OPENROUTER_MODEL = "google/gemma-4-26b-a4b-it:free"
+
+app = Flask(__name__)
+
+memory.init_db()
+
+SYSTEM_PROMPT = "You are a helpful, friendly assistant. Reply in the same language the user writes in."
+
+
+@app.route("/")
+def home():
+    return render_template("index.html")
+
+
+@app.route("/api/history", methods=["GET"])
+def history():
+    return jsonify({"messages": memory.get_history()})
+
+
+@app.route("/api/clear", methods=["POST"])
+def clear():
+    memory.clear_history()
+    return jsonify({"ok": True})
+
+
+@app.route("/api/chat", methods=["POST"])
+def chat():
+    data = request.get_json()
+    history_msgs = data.get("messages", [])
+    provider = data.get("provider", "groq")
+
+    user_message = history_msgs[-1]["content"]
+    memory.save_message("user", user_message)
+
+    try:
+        if provider == "gemini":
+            if gemini_model is None:
+                return jsonify({"error": "No Gemini API key configured. Edit the .env file."}), 400
+
+            gemini_history = []
+            for m in history_msgs[:-1]:
+                role = "model" if m["role"] == "assistant" else "user"
+                gemini_history.append({"role": role, "parts": [m["content"]]})
+
+            chat_session = gemini_model.start_chat(history=gemini_history)
+            response = chat_session.send_message(user_message)
+            reply = response.text
+
+        elif provider == "openrouter":
+            if not openrouter_ready:
+                return jsonify({"error": "No OpenRouter API key configured. Edit the .env file."}), 400
+
+            messages = [{"role": "system", "content": SYSTEM_PROMPT}] + history_msgs
+
+            resp = requests.post(
+                "https://openrouter.ai/api/v1/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {OPENROUTER_KEY}",
+                    "Content-Type": "application/json"
+                },
+                json={"model": OPENROUTER_MODEL, "messages": messages},
+                timeout=30
+            )
+            resp.raise_for_status()
+            reply = resp.json()["choices"][0]["message"]["content"]
+
+        else:
+            if groq_client is None:
+                return jsonify({"error": "No Groq API key configured. Edit the .env file."}), 400
+
+            messages = [{"role": "system", "content": SYSTEM_PROMPT}] + history_msgs
+
+            response = groq_client.chat.completions.create(
+                model=GROQ_MODEL,
+                messages=messages
+            )
+            reply = response.choices[0].message.content
+
+        memory.save_message("assistant", reply)
+        return jsonify({"reply": reply})
+
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 5000))
+    print(f"\nOpen this in your browser: http://127.0.0.1:{port}\n")
+    app.run(debug=False, host="0.0.0.0", port=port)

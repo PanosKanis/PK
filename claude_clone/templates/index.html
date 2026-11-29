@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My AI</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <span>My AI</span>
+      <div class="topbar-right">
+        <select id="provider">
+          <option value="groq">Groq</option>
+          <option value="gemini">Gemini</option>
+          <option value="openrouter">OpenRouter</option>
+        </select>
+        <button id="clearBtn" title="Clear history">🗑</button>
+      </div>
+    </header>
+
+    <div id="chat" class="chat"></div>
+
+    <form id="form" class="composer">
+      <textarea id="input" placeholder="Γράψε ένα μήνυμα..." rows="1"></textarea>
+      <button type="submit" id="sendBtn">Αποστολή</button>
+    </form>
+  </div>
+
+  <script src="/static/script.js"></script>
+</body>
+</html>
