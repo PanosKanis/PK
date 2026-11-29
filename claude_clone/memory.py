@@ -41,6 +41,30 @@ def get_history(user, limit=50):
     return [{"role": r, "content": c} for r, c in rows]
 
 
+def list_users():
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.execute("""
+        SELECT user, COUNT(*) as msg_count, MAX(timestamp) as last_message
+        FROM messages
+        GROUP BY user
+        ORDER BY last_message DESC
+    """)
+    rows = cur.fetchall()
+    conn.close()
+    return [{"user": u, "count": c, "last_message": t} for u, c, t in rows]
+
+
+def get_full_history(user):
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.execute(
+        "SELECT role, content, timestamp FROM messages WHERE user = ? ORDER BY id ASC",
+        (user,)
+    )
+    rows = cur.fetchall()
+    conn.close()
+    return [{"role": r, "content": c, "timestamp": t} for r, c, t in rows]
+
+
 def clear_history(user):
     conn = sqlite3.connect(DB_PATH)
     conn.execute("DELETE FROM messages WHERE user = ?", (user,))

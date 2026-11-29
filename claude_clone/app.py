@@ -100,6 +100,27 @@ def clear():
     return jsonify({"ok": True})
 
 
+@app.route("/admin")
+@requires_auth
+def admin_page():
+    return render_template("admin.html")
+
+
+@app.route("/api/admin/users", methods=["GET"])
+@requires_auth
+def admin_users():
+    return jsonify({"users": memory.list_users()})
+
+
+@app.route("/api/admin/history", methods=["GET"])
+@requires_auth
+def admin_history():
+    user = request.args.get("user")
+    if not user:
+        return jsonify({"error": "Missing user"}), 400
+    return jsonify({"messages": memory.get_full_history(user)})
+
+
 @app.route("/api/chat", methods=["POST"])
 @requires_auth
 def chat():
