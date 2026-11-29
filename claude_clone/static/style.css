@@ -17,12 +17,89 @@ html, body {
   font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif;
 }
 
+.layout {
+  display: flex;
+  height: 100vh;
+}
+
+.sidebar {
+  width: 240px;
+  flex-shrink: 0;
+  background: #18181a;
+  border-right: 1px solid #3a3a3d;
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+}
+
+.new-chat-btn {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid #444;
+  border-radius: 8px;
+  padding: 10px;
+  font-size: 14px;
+  cursor: pointer;
+  margin-bottom: 12px;
+}
+
+.new-chat-btn:hover {
+  background: #333336;
+}
+
+.conv-list {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.conv-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.conv-item:hover {
+  background: var(--panel);
+}
+
+.conv-item.active {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.conv-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conv-delete {
+  opacity: 0;
+  background: none;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 13px;
+  padding: 2px 6px;
+}
+
+.conv-item:hover .conv-delete {
+  opacity: 1;
+}
+
 .app {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  max-width: 800px;
-  margin: 0 auto;
+  flex: 1;
+  min-width: 0;
 }
 
 .topbar {

@@ -1,15 +1,17 @@
 const chatEl = document.getElementById("chat");
 const form = document.getElementById("form");
 const input = document.getElementById("input");
-const clearBtn = document.getElementById("clearBtn");
+const newChatBtn = document.getElementById("newChatBtn");
+const convListEl = document.getElementById("convList");
 
-let history = [];
+let messages = [];
+let currentConversationId = null;
 
-// --- Who is using this browser? Each person gets their own separate chat. ---
+// --- Who is using this browser? Each person gets their own separate conversations. ---
 function getUserName() {
   let name = localStorage.getItem("ai_user_name");
   while (!name) {
-    name = prompt("Ποιος είσαι; (π.χ. Πάνος, Μαρία) — έτσι ο καθένας έχει δικό του chat");
+    name = prompt("Ποιος είσαι; (π.χ. Πάνος, Μαρία) — έτσι ο καθένας έχει δικές του συνομιλίες");
     if (name) {
       name = name.trim();
       localStorage.setItem("ai_user_name", name);
@@ -30,36 +32,85 @@ function addMessage(role, text) {
   return div;
 }
 
-async function loadHistory() {
-  try {
-    const res = await fetch("/api/history?user=" + encodeURIComponent(userName));
-    const data = await res.json();
-    history = data.messages || [];
-    chatEl.innerHTML = "";
-    history.forEach(m => addMessage(m.role === "user" ? "user" : "ai", m.content));
-  } catch (err) {
-    console.error("Could not load history", err);
-  }
+async function loadConversations() {
+  const res = await fetch("/api/conversations?user=" + encodeURIComponent(userName));
+  const data = await res.json();
+  const conversations = data.conversations || [];
+
+  convListEl.innerHTML = "";
+  conversations.forEach(c => {
+    const item = document.createElement("div");
+    item.className = "conv-item" + (c.id === currentConversationId ? " active" : "");
+    item.innerHTML = `
+      <span class="conv-title">${escapeHtml(c.title)}</span>
+      <button class="conv-delete" title="Διαγραφή">✕</button>
+    `;
+    item.querySelector(".conv-title").addEventListener("click", () => openConversation(c.id));
+    item.querySelector(".conv-delete").addEventListener("click", async (e) => {
+      e.stopPropagation();
+      if (!confirm("Διαγραφή αυτής της συνομιλίας;")) return;
+      await fetch("/api/conversations/" + c.id, { method: "DELETE" });
+      if (c.id === currentConversationId) {
+        currentConversationId = null;
+        messages = [];
+        chatEl.innerHTML = "";
+      }
+      await loadConversations();
+      if (!currentConversationId) await ensureConversation();
+    });
+    convListEl.appendChild(item);
+  });
+
+  return conversations;
 }
 
-clearBtn.addEventListener("click", async () => {
-  if (!confirm("Clear YOUR chat history? (" + userName + ")")) return;
-  await fetch("/api/clear", {
+function escapeHtml(text) {
+  const div = document.createElement("div");
+  div.textContent = text;
+  return div.innerHTML;
+}
+
+async function openConversation(id) {
+  currentConversationId = id;
+  const res = await fetch("/api/history?conversation_id=" + id);
+  const data = await res.json();
+  messages = data.messages || [];
+  chatEl.innerHTML = "";
+  messages.forEach(m => addMessage(m.role === "user" ? "user" : "ai", m.content));
+  await loadConversations();
+}
+
+async function createNewConversation() {
+  const res = await fetch("/api/conversations", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ user: userName })
   });
-  history = [];
+  const data = await res.json();
+  currentConversationId = data.id;
+  messages = [];
   chatEl.innerHTML = "";
-});
+  await loadConversations();
+}
+
+async function ensureConversation() {
+  const conversations = await loadConversations();
+  if (conversations.length > 0) {
+    await openConversation(conversations[0].id);
+  } else {
+    await createNewConversation();
+  }
+}
+
+newChatBtn.addEventListener("click", createNewConversation);
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   const text = input.value.trim();
-  if (!text) return;
+  if (!text || !currentConversationId) return;
 
   addMessage("user", text);
-  history.push({ role: "user", content: text });
+  messages.push({ role: "user", content: text });
   input.value = "";
 
   const typingEl = addMessage("ai", "...");
@@ -71,7 +122,11 @@ form.addEventListener("submit", async (e) => {
     const res = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages: history, provider: provider, user: userName })
+      body: JSON.stringify({
+        messages: messages,
+        provider: provider,
+        conversation_id: currentConversationId
+      })
     });
     const data = await res.json();
 
@@ -81,7 +136,8 @@ form.addEventListener("submit", async (e) => {
       typingEl.textContent = "Σφάλμα: " + data.error;
     } else {
       typingEl.textContent = data.reply;
-      history.push({ role: "assistant", content: data.reply });
+      messages.push({ role: "assistant", content: data.reply });
+      await loadConversations(); // refresh sidebar (title / order may have changed)
     }
   } catch (err) {
     typingEl.classList.remove("typing");
@@ -96,4 +152,4 @@ input.addEventListener("keydown", (e) => {
   }
 });
 
-loadHistory();
+ensureConversation();
