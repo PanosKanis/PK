@@ -7,25 +7,31 @@
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <div class="app">
-    <header class="topbar">
-      <span>My AI <span id="whoami" class="whoami"></span></span>
-      <div class="topbar-right">
-        <select id="provider">
-          <option value="groq">Groq</option>
-          <option value="gemini">Gemini</option>
-          <option value="openrouter">OpenRouter</option>
-        </select>
-        <button id="clearBtn" title="Clear history">🗑</button>
-      </div>
-    </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <button id="newChatBtn" class="new-chat-btn">+ Νέα συνομιλία</button>
+      <div id="convList" class="conv-list"></div>
+    </aside>
 
-    <div id="chat" class="chat"></div>
+    <div class="app">
+      <header class="topbar">
+        <span>My AI <span id="whoami" class="whoami"></span></span>
+        <div class="topbar-right">
+          <select id="provider">
+            <option value="groq">Groq</option>
+            <option value="gemini">Gemini</option>
+            <option value="openrouter">OpenRouter</option>
+          </select>
+        </div>
+      </header>
 
-    <form id="form" class="composer">
-      <textarea id="input" placeholder="Γράψε ένα μήνυμα..." rows="1"></textarea>
-      <button type="submit" id="sendBtn">Αποστολή</button>
-    </form>
+      <div id="chat" class="chat"></div>
+
+      <form id="form" class="composer">
+        <textarea id="input" placeholder="Γράψε ένα μήνυμα..." rows="1"></textarea>
+        <button type="submit" id="sendBtn">Αποστολή</button>
+      </form>
+    </div>
   </div>
 
   <script src="/static/script.js"></script>
