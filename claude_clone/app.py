@@ -85,19 +85,35 @@ def home():
     return render_template("index.html")
 
 
+@app.route("/api/conversations", methods=["GET"])
+@requires_auth
+def conversations_list():
+    user = request.args.get("user", "default")
+    return jsonify({"conversations": memory.list_conversations(user)})
+
+
+@app.route("/api/conversations", methods=["POST"])
+@requires_auth
+def conversations_create():
+    user = request.get_json().get("user", "default")
+    new_id = memory.create_conversation(user)
+    return jsonify({"id": new_id})
+
+
+@app.route("/api/conversations/<int:conversation_id>", methods=["DELETE"])
+@requires_auth
+def conversations_delete(conversation_id):
+    memory.delete_conversation(conversation_id)
+    return jsonify({"ok": True})
+
+
 @app.route("/api/history", methods=["GET"])
 @requires_auth
 def history():
-    user = request.args.get("user", "default")
-    return jsonify({"messages": memory.get_history(user)})
-
-
-@app.route("/api/clear", methods=["POST"])
-@requires_auth
-def clear():
-    user = request.get_json().get("user", "default")
-    memory.clear_history(user)
-    return jsonify({"ok": True})
+    conversation_id = request.args.get("conversation_id", type=int)
+    if not conversation_id:
+        return jsonify({"messages": []})
+    return jsonify({"messages": memory.get_messages(conversation_id)})
 
 
 @app.route("/admin")
@@ -106,19 +122,19 @@ def admin_page():
     return render_template("admin.html")
 
 
-@app.route("/api/admin/users", methods=["GET"])
+@app.route("/api/admin/conversations", methods=["GET"])
 @requires_auth
-def admin_users():
-    return jsonify({"users": memory.list_users()})
+def admin_conversations():
+    return jsonify({"conversations": memory.list_all_conversations()})
 
 
 @app.route("/api/admin/history", methods=["GET"])
 @requires_auth
 def admin_history():
-    user = request.args.get("user")
-    if not user:
-        return jsonify({"error": "Missing user"}), 400
-    return jsonify({"messages": memory.get_full_history(user)})
+    conversation_id = request.args.get("conversation_id", type=int)
+    if not conversation_id:
+        return jsonify({"error": "Missing conversation_id"}), 400
+    return jsonify({"messages": memory.get_full_history(conversation_id)})
 
 
 @app.route("/api/chat", methods=["POST"])
@@ -127,10 +143,13 @@ def chat():
     data = request.get_json()
     history_msgs = data.get("messages", [])
     provider = data.get("provider", "groq")
-    user = data.get("user", "default")
+    conversation_id = data.get("conversation_id")
+
+    if not conversation_id:
+        return jsonify({"error": "Missing conversation_id"}), 400
 
     user_message = history_msgs[-1]["content"]
-    memory.save_message(user, "user", user_message)
+    memory.save_message(conversation_id, "user", user_message)
 
     try:
         if provider == "gemini":
@@ -176,7 +195,7 @@ def chat():
             )
             reply = response.choices[0].message.content
 
-        memory.save_message(user, "assistant", reply)
+        memory.save_message(conversation_id, "assistant", reply)
         return jsonify({"reply": reply})
 
     except Exception as e:
